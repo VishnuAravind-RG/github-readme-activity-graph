@@ -65,7 +65,7 @@ const onThemeChange = () => {
     const selected = elements.themeSelect.value;
     const theme = themes[selected] || themes.default;
     // Update color pickers
-    inputElements.bgInput.value = theme.bgColor;
+    inputElements.bgInput.value = theme.bgColor.slice(0, 7);
     inputElements.lineInput.value = theme.line;
     inputElements.pointInput.value = theme.point;
     inputElements.ltgInput.value = theme.color;
@@ -75,7 +75,7 @@ const onThemeChange = () => {
     valueToCopy.point = theme.point;
     valueToCopy.color = theme.color;
     // Update UI colors
-    changeBgColor();
+    document.querySelector('.rect').style.backgroundColor = theme.bgColor;
     changeLineColor();
     changeLabelsAndGridColor();
     changePointColor();
@@ -117,22 +117,45 @@ const removePlaceholder = () => {
 
 // Generate chart link with user data
 
-const generateLink = () => {
-    let link = `[![Ashutosh's github activity graph](https://github-readme-activity-graph.vercel.app/graph?username=${
-        valueToCopy.username
-    }&bg_color=${valueToCopy.bgColor.slice(1)}&color=${valueToCopy.color.slice(
-        1
-    )}&line=${valueToCopy.line.slice(1)}&point=${valueToCopy.point.slice(
-        1
-    )}&area=true&hide_border=true)](https://github.com/ashutosh00710/github-readme-activity-graph)`;
-    elements.textArea.value = link;
-    elements.copyText.childNodes[3].style.backgroundColor = 'rgb(87, 132, 245)';
-    return link;
-};
+const status = document.getElementById('builder-status');
+const copyButton = elements.copyText.querySelector('button');
+const chart = document.querySelector('.ct-chart');
+let revision = 0;
+let preview = null;
+let pending = null;
+
+function clearSelection() {
+    revision++;
+    if (pending) pending.abort();
+    pending = null;
+    if (preview) preview.detach();
+    preview = null;
+    chart.replaceChildren();
+    elements.placeholder.classList.add('active');
+    elements.copyContainer.style.marginTop = '';
+    valueToCopy.username = '';
+    elements.textArea.value = '';
+    copyButton.disabled = true;
+    status.textContent = '';
+    removeLoader();
+}
+
+function generateLink() {
+    const { username, bgColor, color, line, point } = valueToCopy;
+    if (!username) return;
+    const params = new URLSearchParams({
+        username, bg_color: bgColor.slice(1), color: color.slice(1),
+        line: line.slice(1), point: point.slice(1), area: 'true', hide_border: 'true',
+    });
+    const url = 'https://github-readme-activity-graph.vercel.app/graph?' + params;
+    elements.textArea.value = '[![' + username + ' GitHub activity graph](' + url +
+        ')](https://github.com/ashutosh00710/github-readme-activity-graph)';
+    copyButton.disabled = false;
+}
 
 // Fetch user data and create graph
 
-const getGraph = (username) => {
+const getGraph = async (username, token, signal) => {
     // Graph Configuration
 
     const options = {
@@ -185,66 +208,93 @@ const getGraph = (username) => {
         ],
     };
 
-    axios({
-        url: `https://github-readme-activity-graph.vercel.app/data?username=${username}`,
-        method: 'GET',
-    })
-        .then((contributionData) => {
-            const days = contributionData.data.contributions;
-            const data = {
-                labels: days.map((day) => day.date),
-                series: [{ value: days.map((day) => day.contributionCount) }],
-            };
-
-            new Chartist.Line('.ct-chart', data, options); //Create chart
-
-            removeLoader();
-            removePlaceholder();
-            generateLink();
-        })
-        .catch((err) => {
-            console.error(err);
-            removeLoader();
-            alert('Sorry! something went wrong.');
-        });
-};
-
-// Handle submit button
-const onSubmit = (event) => {
-    event.preventDefault();
-
-    //get username
-    const username = elements.username.value;
-    if (username.length > 0) {
-        valueToCopy.username = username;
-        setLoader();
-        getGraph(username);
-    } else {
-        alert('Enter your Username');
+    const response = await axios({
+        url: 'https://github-readme-activity-graph.vercel.app/data?username=' + encodeURIComponent(username),
+        method: 'GET', signal, timeout: 12000,
+    });
+    if (token !== revision) return;
+    const days = response.data?.contributions;
+    if (!Array.isArray(days) || !days.length) {
+        status.textContent = 'No contribution data returned. Markdown is still available.';
         return;
     }
+    if (!days.every(day => typeof day?.date === 'string' &&
+        Number.isInteger(day.contributionCount) && day.contributionCount >= 0)) {
+        throw new Error('Invalid contribution data');
+    }
+    const data = {
+        labels: days.map(day => day.date),
+        series: [{ value: days.map(day => day.contributionCount) }],
+    };
+    preview = new Chartist.Line('.ct-chart', data, options);
+    preview.on('created', () => {
+        if (token !== revision) return;
+        changeLineColor();
+        changeLabelsAndGridColor();
+        changePointColor();
+    });
+    removePlaceholder();
+    status.textContent = 'Preview ready for ' + username + '. Markdown is ready to copy.';
 };
+
+async function onSubmit(event) {
+    event.preventDefault();
+    clearSelection();
+    const username = elements.username.value.trim();
+    if (!/^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,38}$/i.test(username)) {
+        status.textContent = 'Use 1–39 letters or digits with single hyphens between groups.';
+        elements.username.focus();
+        return;
+    }
+    valueToCopy.username = username;
+    generateLink();
+    if (event.submitter?.id === 'markdown-only') {
+        status.textContent = 'Markdown ready. No contribution request sent.';
+        return;
+    }
+    const token = revision;
+    setLoader();
+    status.textContent = 'Loading preview for ' + username + '…';
+    try {
+        pending = new AbortController();
+        await getGraph(username, token, pending.signal);
+    } catch {
+        if (token === revision) {
+            status.textContent = 'Preview unavailable. Copy Markdown or build again to retry.';
+        }
+    } finally {
+        if (token === revision) {
+            pending = null;
+            removeLoader();
+        }
+    }
+}
 
 /*-----------------------------------------
                 Dark Theme
 -------------------------------------------*/
 
-let darkMode = localStorage.getItem('darkMode');
+let darkMode;
+try { darkMode = localStorage.getItem('darkMode'); } catch { /* Private browsing */ }
+function rememberMode(value) {
+    darkMode = value;
+    try { localStorage.setItem('darkMode', value); } catch { /* Session only */ }
+}
 
 const enableDarkMode = () => {
     elements.bgColor.classList.add('active');
-    localStorage.setItem('darkMode', 'enabled');
+    rememberMode('enabled');
 };
 const disableDarkMode = () => {
     elements.bgColor.classList.remove('active');
-    localStorage.setItem('darkMode', '');
+    rememberMode('');
 };
 if (darkMode === 'enabled') {
     enableDarkMode();
 }
 
 const handleDarkMode = () => {
-    darkMode = localStorage.getItem('darkMode');
+
 
     if (darkMode !== 'enabled') {
         enableDarkMode();
@@ -265,7 +315,8 @@ const changeBgColor = () => {
 // Line Color
 const changeLineColor = () => {
     valueToCopy.line = inputElements.lineInput.value;
-    document.querySelector('.ct-line').style.stroke = inputElements.lineInput.value;
+    const line = document.querySelector('.ct-line');
+    if (line) line.style.stroke = inputElements.lineInput.value;
     generateLink();
 };
 
@@ -305,30 +356,29 @@ const changePointColor = () => {
 };
 
 // Copy to clipboard
-const copyLink = () => {
-    if (elements.textArea.value !== '') {
-        let copyBtn = elements.copyText.childNodes[3];
-        if (copyBtn.style.backgroundColor === 'rgb(87, 132, 245)') {
-            const copiedText = elements.textArea.value;
-            navigator.clipboard.writeText(copiedText);
-            const input = elements.copyText.querySelector('input.text');
-            input.select();
-
-            copyBtn.style.backgroundColor = '#2bbe60';
-            elements.copyText.classList.add('active');
-
-            setTimeout(() => {
-                elements.copyText.classList.remove('active');
-            }, 2500);
+async function copyLink() {
+    const value = elements.textArea.value;
+    if (!value) return;
+    const token = revision;
+    try {
+        await navigator.clipboard.writeText(value);
+        if (token === revision && value === elements.textArea.value) {
+            status.textContent = 'Markdown copied.';
         }
+    } catch {
+        if (token !== revision) return;
+        elements.textArea.focus();
+        elements.textArea.select();
+        status.textContent = 'Copy blocked. Use Ctrl+C or Command+C on the selected Markdown.';
     }
-};
+}
 
 //Event Handlers
 
 elements.toggleBtn.addEventListener('click', handleDarkMode);
-elements.submitButton.addEventListener('click', onSubmit);
-elements.copyText.addEventListener('click', copyLink);
+elements.submitButton.form.addEventListener('submit', onSubmit);
+elements.username.addEventListener('input', clearSelection);
+copyButton.addEventListener('click', copyLink);
 inputElements.bgInput.addEventListener('input', changeBgColor);
 inputElements.lineInput.addEventListener('input', changeLineColor);
 inputElements.ltgInput.addEventListener('input', changeLabelsAndGridColor);
