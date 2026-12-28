@@ -743,3 +743,21 @@ label[for='themeSelect'] {
     align-items: center;
     justify-content: center;
 }
+
+/* Let both actions participate in layout, including at narrow widths. */
+.form { flex-wrap: wrap; gap: .65rem; width: min(94%, 760px); box-shadow: none; }
+.form__field { flex: 1 1 14rem; min-width: 0; color: #212637; border-radius: 6px; }
+.form .btn { position: static; transform: none; padding: .8rem 1rem; min-height: 44px; border-radius: 6px; }
+.form .btn--primary { background: #3748a4; }
+#markdown-only { border: 1px solid currentColor; }
+#builder-status { text-align: center; min-height: 1.6em; margin: 1rem auto; max-width: 90%; }
+.copy_text input.text { min-width: 0; color: #243249; }
+.copy_text button:disabled { opacity: .45; cursor: default; }
+body :is(button, select, input):focus-visible { outline: 3px solid #138b8b; outline-offset: 3px; }
+#themeSelect { width: auto; max-width: 12rem; }
+@media (max-width: 600px) {
+    .form__field { flex-basis: 100%; }
+    .form .btn { flex: 1 1 8rem; }
+    .left, .right, .copy_container { width: 94%; min-width: 0; box-sizing: border-box; }
+    .left { gap: .75rem; padding: .8rem; }
+}
