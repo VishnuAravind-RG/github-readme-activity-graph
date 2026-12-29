@@ -140,7 +140,54 @@ function clearSelection() {
     removeLoader();
 }
 
+// Estimate contrast against the solid background before requesting a chart.
+const channels = [
+    ['Text', 'color', 'ltgInput', 4.5],
+    ['Line', 'line', 'lineInput', 3],
+    ['Points', 'point', 'pointInput', 3],
+];
+const repair = document.getElementById('repair');
+const ratios = document.getElementById('ratios');
+
+function luminance(hex) {
+    const [r, g, b] = hex.slice(1).match(/../g).map(pair => {
+        const value = parseInt(pair, 16) / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function checkPalette() {
+    repair.disabled = true;
+    if (valueToCopy.bgColor === '#00000000') {
+        ratios.textContent = 'Transparent background. Choose a solid background to check contrast.';
+        return [];
+    }
+    const bg = luminance(valueToCopy.bgColor);
+    const weak = [];
+    ratios.textContent = channels.map(([label, key, input, target]) => {
+        const fg = luminance(valueToCopy[key]);
+        const ratio = (Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05);
+        if (ratio < target) weak.push(input);
+        return label + ' ' + ratio.toFixed(2) + ':1' + (ratio < target ? ' (low)' : '');
+    }).join(' · ');
+    repair.disabled = !weak.length;
+    return weak;
+}
+
+repair.addEventListener('click', () => {
+    const weak = checkPalette();
+    if (!weak.length) return;
+    const base = luminance(valueToCopy.bgColor) + 0.05;
+    const ink = base / 0.05 >= 1.05 / base ? '#000000' : '#ffffff';
+    for (const input of weak) inputElements[input].value = ink;
+    changeLineColor();
+    changeLabelsAndGridColor();
+    changePointColor();
+});
+
 function generateLink() {
+    checkPalette();
     const { username, bgColor, color, line, point } = valueToCopy;
     if (!username) return;
     const params = new URLSearchParams({
@@ -384,3 +431,4 @@ inputElements.lineInput.addEventListener('input', changeLineColor);
 inputElements.ltgInput.addEventListener('input', changeLabelsAndGridColor);
 inputElements.pointInput.addEventListener('input', changePointColor);
 elements.themeSelect.addEventListener('change', onThemeChange);
+checkPalette();

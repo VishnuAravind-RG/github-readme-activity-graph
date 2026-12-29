@@ -16,4 +16,10 @@ node --check script.js
 node --test test-builder.cjs
 ```
 
-Expect five passing tests. The harness runs the actual builder script with a simulated DOM, chart library, clipboard and delayed responses. It does not verify visual layout or the live service.
+Expect seven passing tests. The harness runs the actual builder script with a simulated DOM, chart library, clipboard and delayed responses. It does not verify visual layout or the live service.
+
+## Check contrast before copying
+
+Select GitHub Light, enter `octocat` and choose **Markdown only**. The text ratio is 21.00:1 and the pale green line is marked low. Choose **Adjust low-contrast colours**. The line turns black and the generated URL includes `line=000000`. No preview request is needed. Re-select the theme to undo the adjustment.
+
+The builder checks text against 4.5:1 and lines and points against 3:1 using unrounded relative luminance ratios. Only colours below those targets change to black or white. For GitHub Compact, choose a solid background first. The check cannot infer the host page colour, account for area fills or guarantee that adjacent marks remain distinguishable.

@@ -101,3 +101,32 @@ test('manual fallback and successful repeated copy', async () => {
     assert.equal(copied.length, 2);
     assert.equal(get('builder-status').textContent, 'Markdown copied.');
 });
+
+test('repair updates Markdown while preserving contrasting colours locally', async () => {
+    const {get, submit, pending} = setup();
+    get('themeSelect').value = 'github-light';
+    get('themeSelect').change();
+    await submit('octocat', 'markdown-only');
+    assert.match(get('ratios').textContent, /Text 21.00:1 · Line .*\(low\)/);
+    get('repair').click();
+    assert.match(get('.text').value, /color=000000&line=000000/);
+    assert.ok(get('repair').disabled);
+    assert.equal(pending.length, 0);
+});
+
+test('transparent background needs an explicit solid selection', () => {
+    const {get} = setup();
+    get('themeSelect').value = 'github-compact';
+    get('themeSelect').change();
+    assert.match(get('ratios').textContent, /Transparent/);
+    assert.ok(get('repair').disabled);
+    get('bgColor').value = '#000000';
+    get('bgColor').input();
+    get('line').value = '#000000';
+    get('line').input();
+    assert.match(get('ratios').textContent, /Line 1.00:1 \(low\)/);
+    get('repair').click();
+    assert.equal(get('line').value, '#ffffff');
+    assert.equal(get('point').value, '#8b949e');
+    assert.equal(get('.text').value, '');
+});

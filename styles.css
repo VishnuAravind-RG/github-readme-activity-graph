@@ -761,3 +761,19 @@ body :is(button, select, input):focus-visible { outline: 3px solid #138b8b; outl
     .left, .right, .copy_container { width: 94%; min-width: 0; box-sizing: border-box; }
     .left { gap: .75rem; padding: .8rem; }
 }
+
+.palette-check {
+    width: min(100%, 40rem);
+    box-sizing: border-box;
+    padding: 1rem;
+    margin: 0 auto 1rem;
+    background: #f2f5ff;
+    color: #162549;
+    border-radius: 12px;
+    line-height: 1.6;
+    text-align: center;
+}
+.palette-check h2 { font-size: 1.1rem; }
+#ratios { margin: .5rem 0; font-variant-numeric: tabular-nums; }
+#repair { position: static; transform: none; padding: .6rem; min-height: 44px; white-space: normal; background: #3748a4; color: white; }
+#repair:disabled { background: #526075; cursor: default; }
